@@ -1,79 +1,101 @@
-# Kitchen Visualizer MVP
+# CoffeeExpress ☕ — MVP агрегатора предзаказа кофе
 
-Веб-приложение для мебельщиков: загрузите фото замеров кухни + выберите материалы, получите фотореалистичную AI-визуализацию.
+Telegram Mini App для предзаказа кофе без очередей. Три интерфейса в одном
+приложении: **Клиент**, **Бариста** (Канбан для планшета) и **Админка**
+(стоп-лист). База данных — in-memory, поэтому проект запускается сразу, без
+PostgreSQL/MongoDB.
 
-Стек:
-- **Frontend**: React + Vite + Tailwind CSS
-- **Backend**: Node.js + Express + Multer
-- **AI**: Replicate API (Stable Diffusion + ControlNet Canny)
+## Стек
+
+- **Backend**: Node.js + Express, REST API, in-memory DB
+- **Frontend**: React (Vite) + Tailwind CSS + Lucide React
+- **Состояние**: React Context (корзина / активный заказ)
+- **Live-обновления**: polling каждые 3 секунды (без WebSockets)
 
 ## Структура
 
 ```
-client/   # React-приложение (порт 5173)
-server/   # Express API (порт 4000)
+server/                     # Express API (порт 4000)
+  src/
+    index.js                # точка входа, CORS, монтаж роутов
+    db.js                   # in-memory БД: кофейни, меню, модификаторы, заказы
+    routes/
+      shops.js              # список кофеен + меню (клиент/админ)
+      orders.js             # создание/статусы заказов, ПАНИКА
+      admin.js              # переключение стоп-листа
+
+client/                     # React + Vite (порт 5173)
+  src/
+    App.jsx                 # роутинг + переключатель ролей
+    api/client.js           # обёртка над REST API
+    context/OrderContext.jsx# корзина и активный заказ
+    utils.js                # форматирование цены/таймера/модификаторов
+    screens/
+      client/               # ShopList, MenuScreen, ProductModal, CartSheet, OrderTracking
+      barista/              # BaristaApp (Канбан), OrderCard
+      admin/                # AdminApp (стоп-лист), Toggle
 ```
 
-## Быстрый старт
+## Запуск
 
-### 1. Получите API-ключ Replicate
+Нужны два терминала.
 
-1. Зайдите на https://replicate.com и зарегистрируйтесь (можно через GitHub).
-2. Перейдите в **Account → API tokens**: https://replicate.com/account/api-tokens
-3. Скопируйте токен (формат `r8_...`).
-4. На странице биллинга добавьте платёжный метод — у Replicate оплата по факту использования (без него запросы вернут 402).
-
-### 2. Настройте backend
+### 1. Backend
 
 ```bash
 cd server
-cp .env.example .env
-# откройте .env и вставьте REPLICATE_API_TOKEN=r8_...
 npm install
-npm start
+npm run dev        # или npm start  → http://localhost:4000
 ```
 
-Сервер запустится на `http://localhost:4000`.
-
-### 3. Настройте frontend
+### 2. Frontend
 
 ```bash
 cd client
-cp .env.example .env       # при необходимости измените VITE_API_URL
 npm install
-npm start
+npm run dev        # → http://localhost:5173
 ```
 
-Откройте `http://localhost:5173`.
+По умолчанию фронтенд ходит на `http://localhost:4000`. Чтобы изменить адрес
+API, скопируйте `client/.env.example` в `client/.env` и поправьте `VITE_API_URL`.
 
-## Переменные окружения
+## Интерфейсы
 
-### server/.env
-```
-PORT=4000
-REPLICATE_API_TOKEN=r8_xxxxxxxxxxxxxxxxxxxxxxxxxxxx
-REPLICATE_MODEL_VERSION=ca8350ff748d56b3ebbd5a12bd3436c2214262a4ff8619de9890ecc41751a008
-CORS_ORIGIN=http://localhost:5173
-```
+Внизу экрана — переключатель ролей. Маршруты:
 
-`REPLICATE_MODEL_VERSION` указывает на конкретную версию модели `jagilley/controlnet-canny`. Актуальные версии: https://replicate.com/jagilley/controlnet-canny/versions
+| Путь        | Интерфейс                                              |
+| ----------- | ------------------------------------------------------ |
+| `/client`   | Клиент (Telegram Mini App): выбор кофейни → меню → кастомизация → оплата СБП → таймер заказа |
+| `/barista`  | Бариста: Канбан НОВЫЕ → ГОТОВЯТСЯ → ГОТОВЫ, таймеры, кнопка ПАНИКА (+10 мин) |
+| `/admin`    | Админка: тогглы «В наличии / Стоп-лист» для позиций и модификаторов |
 
-### client/.env
-```
-VITE_API_URL=http://localhost:4000
-```
+## Ключевые сценарии
 
-## API
+- **Кастомизация**: объём (0.3 / 0.4 л меняет цену), молоко (альтернативное +50 ₽),
+  сироп, сахар. Выбор альтернативного молока подсвечивается ещё в модалке.
+- **Оплата**: имитация СБП с анимацией успеха, генерация номера заказа (`#204`)
+  и таймера обратного отсчёта.
+- **Защита от ошибок бариста**: альтернативное молоко горит **ярко-оранжевым**,
+  «Без сахара» — **красным**. Таймер зелёный → жёлтый, когда осталось < 3 мин.
+- **ПАНИКА**: бариста жмёт кнопку → сервер добавляет +10 минут ко времени всех
+  новых заказов этой кофейни.
+- **Стоп-лист**: позиция/модификатор, выключенный в админке, мгновенно (в течение
+  3 сек поллинга) исчезает из меню клиента.
 
-### `POST /api/generate`
+## REST API (кратко)
 
-`multipart/form-data`:
-- `photo` (file, обязательно) — фото замеров
-- `facade` (string) — тип фасада
-- `countertop` (string) — тип столешницы
-- `style` (string) — стиль
+| Метод + путь                                            | Назначение                       |
+| ------------------------------------------------------- | -------------------------------- |
+| `GET  /api/shops`                                       | список кофеен                    |
+| `GET  /api/shops/:shopId/menu`                          | меню (только доступное)          |
+| `GET  /api/shops/:shopId/menu?full=1`                   | меню целиком (для админки)       |
+| `POST /api/shops/:shopId/orders`                        | создать заказ                    |
+| `GET  /api/shops/:shopId/orders?active=1`               | заказы кофейни (доска бариста)   |
+| `GET  /api/orders/:orderId`                             | статус заказа (поллинг клиента)  |
+| `PATCH /api/orders/:orderId/status`                     | сменить статус заказа            |
+| `POST /api/shops/:shopId/panic`                         | +10 минут к новым заказам        |
+| `PATCH /api/admin/shops/:shopId/menu/:itemId`           | тоггл позиции меню               |
+| `PATCH /api/admin/shops/:shopId/modifiers/:type/:id`    | тоггл модификатора               |
 
-Ответ:
-```json
-{ "imageUrl": "https://replicate.delivery/.../out.png", "prompt": "..." }
-```
+> ⚠️ Данные хранятся в памяти процесса — при перезапуске сервера меню и заказы
+> сбрасываются к начальному состоянию. Это осознанный выбор для MVP.
