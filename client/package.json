@@ -1,24 +1,24 @@
 {
-  "name": "kitchen-visualizer-client",
-  "version": "0.1.0",
-  "private": true,
+  "name": "coffeeexpress-client",
+  "version": "1.0.0",
+  "description": "CoffeeExpress MVP frontend (React + Vite + Tailwind)",
   "type": "module",
-  "description": "React + Vite + Tailwind frontend for the kitchen visualizer MVP.",
   "scripts": {
-    "start": "vite",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"
   },
   "dependencies": {
+    "lucide-react": "^0.408.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.25.1"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.1",
-    "autoprefixer": "^10.4.20",
-    "postcss": "^8.4.47",
-    "tailwindcss": "^3.4.13",
-    "vite": "^5.4.8"
+    "autoprefixer": "^10.4.19",
+    "postcss": "^8.4.40",
+    "tailwindcss": "^3.4.7",
+    "vite": "^5.3.5"
   }
 }
